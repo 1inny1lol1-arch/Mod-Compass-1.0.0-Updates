@@ -1,0 +1,66 @@
+
+name: Build MobCompass 1.0.0
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find and extract source ZIP
+        id: extract
+        shell: bash
+        run: |
+          ZIP="mobcompass-1.0.0-source.zip"
+
+          if [ ! -f "$ZIP" ]; then
+            echo "Source ZIP not found!"
+            exit 1
+          fi
+
+          mkdir extracted
+          unzip -q "$ZIP" -d extracted
+
+          BUILD_FILE=$(find extracted -name build.gradle -print -quit)
+
+          if [ -z "$BUILD_FILE" ]; then
+            echo "build.gradle not found!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$BUILD_FILE")
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+          echo "Found project at: $PROJECT_DIR"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+
+      - name: Build NeoForge mod
+        working-directory: ${{ steps.extract.outputs.project_dir }}
+        run: gradle build --stacktrace
+
+      - name: Upload compiled mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobcompass-jar
+          path: extracted/build/libs/*.jar
+          if-no-files-found: error
